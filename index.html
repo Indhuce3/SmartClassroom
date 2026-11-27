@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Classroom IoT Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        body { background-color: #f0f2f5; color: #333; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Sidebar Styling */
+        .sidebar { width: 250px; background: #1e293b; color: white; display: flex; flex-direction: column; padding: 20px; }
+        .sidebar h2 { font-size: 20px; margin-bottom: 30px; display: flex; align-items: center; gap: 10px; color: #38bdf8; }
+        .sidebar a { color: #94a3b8; text-decoration: none; padding: 12px 15px; border-radius: 8px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; transition: 0.3s; cursor: pointer; }
+        .sidebar a:hover, .sidebar a.active { background: #334155; color: white; }
+
+        /* Main Content Styling */
+        .main-content { flex: 1; padding: 30px; overflow-y: auto; position: relative; }
+        
+        /* Page Sections (Hide by default) */
+        .page-section { display: none; animation: fadeIn 0.3s ease-in-out; }
+        .page-section.active-page { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .header h1 { font-size: 24px; color: #1e293b; }
+        .status { background: #dcfce7; color: #166534; padding: 5px 15px; border-radius: 20px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+        .status .dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; animation: blink 1.5s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+
+        /* Card Grid Styling */
+        .grid-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; flex-direction: column; position: relative; transition: transform 0.3s; }
+        .card:hover { transform: translateY(-5px); }
+        .card i { font-size: 28px; margin-bottom: 15px; }
+        .card h3 { font-size: 14px; color: #64748b; font-weight: 500; margin-bottom: 10px; }
+        .card .value { font-size: 32px; font-weight: 700; color: #0f172a; }
+        .card .value small { font-size: 16px; color: #94a3b8; font-weight: 400; }
+        
+        .card.students i { color: #3b82f6; }
+        .card.temp i { color: #ef4444; }
+        .card.light i { color: #eab308; }
+        .card.fan i { color: #06b6d4; }
+        .card.proj i { color: #8b5cf6; }
+        .card.energy i { color: #10b981; }
+
+        .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; display: inline-block; margin-top: 10px; width: fit-content; }
+        .badge.on { background: #dcfce7; color: #166534; }
+        .badge.off { background: #fee2e2; color: #991b1b; }
+
+        .bottom-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .panel { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .panel h3 { font-size: 18px; color: #1e293b; margin-bottom: 20px; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; }
+        
+        .btn-group { display: flex; flex-wrap: wrap; gap: 10px; }
+        button { padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.3s; display: flex; align-items: center; gap: 8px; }
+        .btn-on { background: #22c55e; color: white; }
+        .btn-on:hover { background: #16a34a; }
+        .btn-off { background: #ef4444; color: white; }
+        .btn-off:hover { background: #dc2626; }
+
+        .chart-container { position: relative; height: 250px; width: 100%; }
+        
+        /* Settings Page Styling */
+        .settings-card { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); max-width: 600px; }
+        .settings-card p { margin-bottom: 15px; color: #64748b; }
+        .settings-card input { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: 'Poppins'; }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <h2><i class="fa-solid fa-microchip"></i> Smart Classroom</h2>
+        <a onclick="showPage('dashboard-page', this)" class="active"><i class="fa-solid fa-chart-line"></i> Dashboard</a>
+        <a onclick="showPage('energy-page', this)"><i class="fa-solid fa-bolt"></i> Energy Logs</a>
+        <a onclick="showPage('settings-page', this)"><i class="fa-solid fa-gear"></i> Settings</a>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        
+        <!-- PAGE 1: DASHBOARD -->
+        <div id="dashboard-page" class="page-section active-page">
+            <div class="header">
+                <h1>Classroom Overview</h1>
+                <div class="status"><div class="dot"></div> System Online</div>
+            </div>
+
+            <div class="grid-container">
+                <div class="card students">
+                    <i class="fa-solid fa-users"></i>
+                    <h3>Students Count</h3>
+                    <div class="value" id="count">0</div>
+                </div>
+                <div class="card temp">
+                    <i class="fa-solid fa-temperature-half"></i>
+                    <h3>Room Temperature</h3>
+                    <div class="value" id="temp">--<small>°C</small></div>
+                </div>
+                <div class="card light">
+                    <i class="fa-solid fa-lightbulb"></i>
+                    <h3>Light Status</h3>
+                    <div class="value" id="light-val">--</div>
+                    <div class="badge" id="light-badge">--</div>
+                </div>
+                <div class="card fan">
+                    <i class="fa-solid fa-fan"></i>
+                    <h3>Fan Status</h3>
+                    <div class="value" id="fan-val">--</div>
+                    <div class="badge" id="fan-badge">--</div>
+                </div>
+                <div class="card proj">
+                    <i class="fa-solid fa-video"></i>
+                    <h3>Projector Status</h3>
+                    <div class="value" id="proj-val">--</div>
+                    <div class="badge" id="proj-badge">--</div>
+                </div>
+                <div class="card energy">
+                    <i class="fa-solid fa-plug-circle-bolt"></i>
+                    <h3>Energy Usage</h3>
+                    <div class="value" id="energy">0<small> Units</small></div>
+                </div>
+            </div>
+
+            <div class="bottom-section">
+                <div class="panel">
+                    <h3>Manual Controls</h3>
+                    <div class="btn-group">
+                        <button class="btn-on" onclick="controlDevice('light', 1)"><i class="fa-solid fa-power-off"></i> Light ON</button>
+                        <button class="btn-off" onclick="controlDevice('light', 0)"><i class="fa-solid fa-power-off"></i> Light OFF</button>
+                        <button class="btn-on" onclick="controlDevice('fan', 1)"><i class="fa-solid fa-power-off"></i> Fan ON</button>
+                        <button class="btn-off" onclick="controlDevice('fan', 0)"><i class="fa-solid fa-power-off"></i> Fan OFF</button>
+                    </div>
+                </div>
+                <div class="panel">
+                    <h3>Live Energy Consumption</h3>
+                    <div class="chart-container">
+                        <canvas id="energyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 2: ENERGY LOGS -->
+        <div id="energy-page" class="page-section">
+            <div class="header">
+                <h1>Detailed Energy Logs</h1>
+            </div>
+            <div class="panel">
+                <h3>Weekly Usage Graph</h3>
+                <div class="chart-container" style="height: 400px;">
+                    <canvas id="energyChartFull"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 3: SETTINGS -->
+        <div id="settings-page" class="page-section">
+            <div class="header">
+                <h1>System Settings</h1>
+            </div>
+            <div class="settings-card">
+                <h3>Classroom Configurations</h3>
+                <br>
+                <p>Temperature Threshold (°C) - Fan turns ON above this value:</p>
+                <input type="number" value="28" id="temp-threshold">
+                
+                <p>Light Sensitivity (LDR Value) - Light turns ON below this value:</p>
+                <input type="number" value="2000" id="ldr-threshold">
+
+                <button class="btn-on" onclick="alert('Settings Saved Successfully!')"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+    <script>
+        // ⚠️ இங்கே உங்க Firebase Config-ஐ பேஸ்ட் பண்ணுங்க ⚠️
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://smart-classroom-iot-b3ae6-default-rtdb.firebaseio.com", 
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // --- 1. Page Navigation Logic ---
+        function showPage(pageId, element) {
+            // Hide all pages
+            document.querySelectorAll('.page-section').forEach(page => {
+                page.classList.remove('active-page');
+            });
+            // Show selected page
+            document.getElementById(pageId).classList.add('active-page');
+            
+            // Update sidebar active state
+            document.querySelectorAll('.sidebar a').forEach(link => {
+                link.classList.remove('active');
+            });
+            element.classList.add('active');
+        }
+
+        // --- 2. Data Listeners ---
+        db.ref('classroom/students_count').on('value', (snap) => {
+            document.getElementById('count').innerText = snap.val() || 0;
+        });
+
+        db.ref('classroom/temperature').on('value', (snap) => {
+            const val = snap.val() || '--';
+            document.getElementById('temp').innerHTML = val + '<small>°C</small>';
+        });
+
+        function updateDeviceUI(status, valId, badgeId) {
+            const valEl = document.getElementById(valId);
+            const badgeEl = document.getElementById(badgeId);
+            if (status === 1) {
+                valEl.innerText = "ON"; badgeEl.innerText = "Active"; badgeEl.className = "badge on";
+            } else {
+                valEl.innerText = "OFF"; badgeEl.innerText = "Inactive"; badgeEl.className = "badge off";
+            }
+        }
+
+        db.ref('classroom/light_status').on('value', (snap) => updateDeviceUI(snap.val(), 'light-val', 'light-badge'));
+        db.ref('classroom/fan_status').on('value', (snap) => updateDeviceUI(snap.val(), 'fan-val', 'fan-badge'));
+        db.ref('classroom/projector_status').on('value', (snap) => updateDeviceUI(snap.val(), 'proj-val', 'proj-badge'));
+
+        db.ref('classroom/energy_units').on('value', (snap) => {
+            document.getElementById('energy').innerHTML = (snap.val() || 0) + '<small> Units</small>';
+        });
+
+        // --- 3. Manual Control ---
+        function controlDevice(device, status) {
+            db.ref('classroom/' + device + '_status').set(status)
+                .catch((error) => { alert("Error: " + error.message); });
+        }
+
+        // --- 4. Chart.js Implementation ---
+        // Small Chart in Dashboard
+        const ctx1 = document.getElementById('energyChart').getContext('2d');
+        new Chart(ctx1, {
+            type: 'line',
+            data: {
+                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                datasets: [{
+                    label: 'Energy (Units)',
+                    data: [12, 19, 15, 25, 22, 10, 5],
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderWidth: 2, fill: true, tension: 0.4
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+
+        // Big Chart in Energy Logs Page
+        const ctx2 = document.getElementById('energyChartFull').getContext('2d');
+        new Chart(ctx2, {
+            type: 'bar',
+            data: {
+                labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
+                datasets: [{
+                    label: 'Monthly Energy Consumption (Units)',
+                    data: [120, 150, 110, 180],
+                    backgroundColor: '#3b82f6',
+                    borderRadius: 5
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    </script>
+</body>
+</html>
